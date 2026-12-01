@@ -11,7 +11,7 @@ def get_negative(coord, image_data, particle_rad, number_coords, rect, z,
         raise ValueError("RECTANGLE TOO SMALL") 
 
     pos = np.array([(c.x, c.y, c.z) for c in coord], dtype=float)  
-    negatives_num = 30
+    negatives_num =3 * number_coords
     dist_min = 2 * particle_rad 
     rng = np.random.default_rng(seed)
     negatives = []
