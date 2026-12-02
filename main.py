@@ -6,6 +6,7 @@ libraries:
 import gpu  # GPU
 from gpu import flag_t
 import argparse
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider
@@ -43,6 +44,8 @@ from user_corrections import user_corrections
 parser = argparse.ArgumentParser()
 parser.add_argument("-i", "--input", required=True, help="Input MRC file")
 
+parser.add_argument("-a", "--batch", nargs="*", default=[], help="TOMOGRAM BATCH")
+
 parser.add_argument("--bin", type=int, default=3, help="BIINNING FACTOR --1 = no binning-- --default: 3 --")
 parser.add_argument("--radius", type=float, default=15, help="PARTICLE RADIUS (ORIGINAL TOMOGRAM SIZE)  --default: 15 --")
 parser.add_argument("--threshold", type=float, default=0.6, help="SVM PROBABILITY THRESHOLD  --default: 0.6 --")
@@ -63,11 +66,12 @@ transforms = TransformToFourier()
 thetas = s2fft.sampling.s2_samples.thetas(L, sampling="mw") 
 phis = s2fft.sampling.s2_samples.phis_equiang(L, sampling="mw") 
 
-def main(filename):
+def main(filename, other_t=()):
     """
     READING MICROGRAPHS
     """
     image_data = read_binned(filename, factor=factor_bin) 
+    image_data = (image_data - image_data.mean()) / image_data.std() #to have the same contrast on all tomograms
     initial_slice = np.asarray(image_data[image_data.shape[0] // 2])
     contrast_limits = (float(initial_slice.min()), float(initial_slice.max()))
     flag_t("READING AND BINNING")
@@ -142,6 +146,7 @@ def main(filename):
     print("FALSE POSITIVES:", len(negative_corrected), flush=True)
     print("NEW PARTICLES:", len(new_positives), flush=True)
 
+    pos_total, neg_total = pos, neg
     if len(negative_corrected) > 0 or len(new_positives) > 0:
         neg_total = neg
         if len(negative_corrected) > 0:
@@ -168,6 +173,12 @@ def main(filename):
     """
     show_selected.show_selected(micrograph=image_data, detected_coordinates=detected, patch_rad=patch_rad, contrast_limits=contrast_limits)
 
+    from moretoms import other_toms
+
+    model, X_min, X_max, pos_total, neg_total = other_toms(other_t, filename, model, X_min, X_max, pos_total, neg_total, average_aligns_pos, mask, models, flat_eigen, factor_bin, patch_rad, Nh, DR, delR, proc_prec, max_candidates, Ni, L, output_shape, thetas, phis, threshold, z)
+
+
+
 if __name__ == "__main__":
     args = parser.parse_args()
     factor_bin = args.bin
@@ -183,4 +194,5 @@ if __name__ == "__main__":
     max_candidates = args.max_candidates
     n = 2*patch_rad + 1 
     center = ((n-1)/2, (n-1)/2, (n-1)/2) 
-    main(args.input)
+
+    main(args.input, args.batch)
