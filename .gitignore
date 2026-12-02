@@ -13,3 +13,4 @@ __pycache__/
 *.pth
 *.npy
 *.h5
+*.pos
