@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider
-from matplotlib.patches import Circle, Rectangle
+from matplotlib.patches import Circle
 
 def user_corrections (micrograph, detected_coordinates, patch_rad, z, contrast_limits = None):
 
@@ -10,6 +10,7 @@ def user_corrections (micrograph, detected_coordinates, patch_rad, z, contrast_l
     new_parts = [] 
     circles = []
     state = { "z": int(z),}
+    seen = {int(z)}
     vmin, vmax = contrast_limits if contrast_limits is not None else (None, None)
 
 
@@ -24,6 +25,7 @@ def user_corrections (micrograph, detected_coordinates, patch_rad, z, contrast_l
 
     def update_slice (value): 
         state["z"] = int(value)
+        seen.add(state["z"])
         image_empty.set_data(micrograph[state["z"]])
         image_with.set_data(micrograph[state["z"]])
         draw_circles()
@@ -98,4 +100,7 @@ def user_corrections (micrograph, detected_coordinates, patch_rad, z, contrast_l
     from selectcoorddiffreq import Coord
     new_positives = [Coord(id=k, x=x, y=y, z=z_n, cost=1) for k, (x, y, z_n) in enumerate(new_parts)]
 
-    return negative_corrected, new_positives
+    accepted_pos = [c for i, c in enumerate(detected_coordinates) if i not in non_parts and any(abs(v - c.z) < patch_rad for v in seen)] #only accept the ones that are not false pos and z slide that has been seen 
+
+
+    return negative_corrected, new_positives, accepted_pos

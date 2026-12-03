@@ -16,7 +16,7 @@ import show_selected
 def other_toms(other, filename, model, X_min, X_max, pos_total, neg_total,
                   average_aligns_pos, mask, models, flat_eigen,
                   factor_bin, patch_rad, Nh, DR, delR, proc_prec, max_candidates, Ni, L, output_shape,
-                  thetas, phis, threshold, z):
+                  thetas, phis, threshold, z, max_accepted):
     for oth_tom in other:
 
         if os.path.abspath(oth_tom) == os.path.abspath(filename):
@@ -37,13 +37,17 @@ def other_toms(other, filename, model, X_min, X_max, pos_total, neg_total,
 
         if correct_all == True: 
             show_selected.show_selected(micrograph=img, detected_coordinates=det_o, patch_rad=patch_rad, contrast_limits=lim)
-            neg_c, pos_n = user_corrections(micrograph=img, detected_coordinates=det_o, patch_rad=patch_rad, z=z, contrast_limits=lim)
+            neg_c, pos_n, acc = user_corrections(micrograph=img, detected_coordinates=det_o, patch_rad=patch_rad, z=z, contrast_limits=lim)
             print("FALSE POSITIVES:", len(neg_c), "ADDED", len(pos_n), flush=True)
-            if len(neg_c) > 0 or len(pos_n) > 0:
+            acc = acc[:max_accepted] #highest probability first
+            print("ACCEPTED USED AS POSITIVES:", len(acc), flush=True)
+            if len(neg_c) > 0 or len(pos_n) > 0 or len(acc) > 0:
                 if len(neg_c) > 0:
                     neg_total = jnp.vstack([neg_total, datasetBuild.candidate_features(img, neg_c, filt_o, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)])
                 if len(pos_n) > 0:
                     pos_total = jnp.vstack([pos_total, datasetBuild.candidate_features(img, pos_n, filt_o, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)])
+                if len(acc) > 0: 
+                    pos_total = jnp.vstack([pos_total, datasetBuild.candidate_features(img, acc, filt_o, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)])
                 X = datasetBuild.Stack(negativos=neg_total, positivos=pos_total)
                 y = datasetBuild.Labeling(n_pos=pos_total.shape[0], n_neg=neg_total.shape[0])
                 X_norm, X_min, X_max = datasetBuild.Normalization(X=X, y=y)

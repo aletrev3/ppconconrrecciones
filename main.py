@@ -56,6 +56,7 @@ parser.add_argument("--delr", type=float, default=0.02, help="SUBBAND FILTERS WI
 parser.add_argument("--ni", type=int, default=10, help="NUMBER OF INTENCITY PERCENTILES TO USE AS FEATURES  --default: 10 --")
 parser.add_argument("--proc_prec", type=float, default=10, help="CANDIDATE PERCENTAGE OF MAXIMUM CORRELATION TO PROCCESS THROUGH SVM  --default: 10 --")
 parser.add_argument("--max_candidates", type=int, default=None, help="MAXIMUM NUMBER OF CANDIDATES TO PROCCESS THROUGH SVM  --default: None --")
+parser.add_argument("--max_accepted", type=int, default=50, help="MAXIMUM ACCEPTED DETECTIONS USED AS POSITIVES --0 = do not use-- --default: 50 --")
 
 
 output_shape = (16, 48, 96) 
@@ -140,19 +141,32 @@ def main(filename, other_t=()):
     PARTICLE PREDICTIONS
     """
     show_selected.show_selected(micrograph=image_data, detected_coordinates=detected, patch_rad=patch_rad, contrast_limits=contrast_limits)
+    """##########################################################################################################################################################################################################################################"""
+    """
 
-    negative_corrected, new_positives = user_corrections(micrograph=image_data, detected_coordinates= detected, patch_rad=patch_rad, z = z, contrast_limits=contrast_limits)
+        CORRECCION
 
+    """
+     
+    negative_corrected, new_positives, accepted_pos = user_corrections(micrograph=image_data, detected_coordinates= detected, patch_rad=patch_rad, z = z, contrast_limits=contrast_limits)
+    """#########################################################################################################################################################################################################################################"""
+    """
+    REENTRENAMIENTO 
+    """
     print("FALSE POSITIVES:", len(negative_corrected), flush=True)
     print("NEW PARTICLES:", len(new_positives), flush=True)
 
     pos_total, neg_total = pos, neg
-    if len(negative_corrected) > 0 or len(new_positives) > 0:
+    accepted_pos = accepted_pos[:max_accepted] #highest probability first (detected is already sorted)
+    print("ACCEPTED USED AS POSITIVES:", len(accepted_pos), flush=True)
+    if len(negative_corrected) > 0 or len(new_positives) > 0 or len(accepted_pos) > 0:
         neg_total = neg
         if len(negative_corrected) > 0:
             new_neg_features = datasetBuild.candidate_features(image_data, negative_corrected, filtered_images, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)
             neg_total = jnp.vstack([neg, new_neg_features])
-
+    if len(accepted_pos) > 0: #detections seen and accepted by the user -> positives
+        pos_total = jnp.vstack([pos_total, datasetBuild.candidate_features(image_data, accepted_pos, filtered_images, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)])
+    
         pos_total = pos
         if len(new_positives) > 0: 
             new_pos_features = datasetBuild.candidate_features(image_data, new_positives, filtered_images, models, flat_eigen, patch_rad=patch_rad, Ni=Ni, L=L, output_shape=output_shape, mask=mask, thetas=thetas, phis=phis)
@@ -169,13 +183,13 @@ def main(filename, other_t=()):
     save_original_pos(detected, "detected_particles.pos", factor_bin) 
 
     """
-    PARTICLE PREDICTIONS
+    PARTICLE PREDICTIONS 
     """
     show_selected.show_selected(micrograph=image_data, detected_coordinates=detected, patch_rad=patch_rad, contrast_limits=contrast_limits)
 
     from moretoms import other_toms
 
-    model, X_min, X_max, pos_total, neg_total = other_toms(other_t, filename, model, X_min, X_max, pos_total, neg_total, average_aligns_pos, mask, models, flat_eigen, factor_bin, patch_rad, Nh, DR, delR, proc_prec, max_candidates, Ni, L, output_shape, thetas, phis, threshold, z)
+    model, X_min, X_max, pos_total, neg_total = other_toms(other_t, filename, model, X_min, X_max, pos_total, neg_total, average_aligns_pos, mask, models, flat_eigen, factor_bin, patch_rad, Nh, DR, delR, proc_prec, max_candidates, Ni, L, output_shape, thetas, phis, threshold, z, max_accepted)
 
 
 
@@ -192,6 +206,7 @@ if __name__ == "__main__":
     Ni = args.ni
     proc_prec = args.proc_prec
     max_candidates = args.max_candidates
+    max_accepted = args.max_accepted
     n = 2*patch_rad + 1 
     center = ((n-1)/2, (n-1)/2, (n-1)/2) 
 
