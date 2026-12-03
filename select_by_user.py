@@ -44,6 +44,7 @@ class select_particles:
             "z": int(z),
             "rect": None,
             "coordinates": [],
+            "negatives": [],
             "x": x_index,
             "y": y_index,
             "confirmed": False,
@@ -88,6 +89,12 @@ class select_particles:
         )
         points = ax.scatter([], [], color="lime", s=20)
         center_xy_points = ax.scatter([], [], color="lime", s=12)
+        neg_points = ax.scatter([], [], color="red", marker="x", s=40) #user negatives
+        def draw_negatives():
+            current = [(x, y) for x, y, z in state["negatives"] if z == state["z"]]
+            neg_points.set_offsets(current if current else np.empty((0, 2)))
+
+
         center_y_points = ax_y.scatter([], [], color="lime", s=20)
         center_x_points = ax_x.scatter([], [], color="lime", s=20)
         sphere_patches = []
@@ -162,6 +169,7 @@ class select_particles:
                 current_points if current_points else np.empty((0, 2))
             )
             update_sphere_overlays()
+            draw_negatives()
             fig.canvas.draw_idle()
 
         def on_key(event):
@@ -186,6 +194,9 @@ class select_particles:
                 )
                 fig.canvas.draw_idle()
 
+            elif event.key in ("enter", "return") and len(state["coordinates"]) == number_select:
+                state["done"] = True #ENTER AFTER SELECTION
+
         def on_particle_click(event):
             if (not state["confirmed"] or state["done"] or
                     event.inaxes is not ax or
@@ -197,7 +208,25 @@ class select_particles:
                     ymin <= event.ydata <= ymax):
                 return
             x, y = event.xdata, event.ydata
+            if event.button == 3: 
+                Z, H, W = image_data.shape
+                near = [k for k, (nx, ny, nz) in enumerate(state["negatives"])
+                        if nz == state["z"] and np.hypot(nx - x, ny - y) <= patch_rad]
+                if near:
+                    state["negatives"].pop(near[0])
+                elif patch_rad <= x < W - patch_rad and patch_rad <= y < H - patch_rad: 
+                    state["negatives"].append((x, y, state["z"]))
+                draw_negatives()
+                ax.set_title(f"Selected {len(state['coordinates'])}/{number_select} | negatives: {len(state['negatives'])}")
+                fig.canvas.draw_idle()
+                return
+
+            if len(state["coordinates"]) >= number_select: #if the user selcts more particles thatn the number of particles to be selected, they wont count 
+                return
             state["coordinates"].append((x, y, state["z"]))
+
+
+            
             current_points = [
                 (px, py) for px, py, pz in state["coordinates"]
                 if pz == state["z"]
@@ -206,8 +235,7 @@ class select_particles:
             update_sphere_overlays()
             count = len(state["coordinates"])
             if count == number_select:
-                state["done"] = True
-                ax.set_title(f"Selection completed: {count} particles")
+                ax.set_title(f"{count} Particles selected. ENTER TO CONTINUE")
             else:
                 ax.set_title(
                     f"Selected {count}/{number_select}; "
@@ -226,7 +254,7 @@ class select_particles:
         while not state["done"] and not state["closed"]:
             plt.pause(0.1)
 
-        if state["closed"] and not state["done"]:
+        if state["closed"] and len(state["coordinates"]) < number_select:
             raise ValueError(
                 f"Selection ended with {len(state['coordinates'])}/"
                 f"{number_select} particles."
@@ -235,7 +263,7 @@ class select_particles:
         selector.set_active(False)
         plt.close(fig)
         rect = state["rect"]
-        return state["coordinates"], rect
+        return state["coordinates"], rect, state["negatives"]
 
     def on_release(eclick, erelease, state):
         if (eclick.xdata is None or eclick.ydata is None or
@@ -285,18 +313,18 @@ class select_particles:
                 image_data, z=z, contrast_limits=contrast_limits
             )
         )
-        coordinates, rect = select_particles.rectangle_create(
+        coordinates, rect, user_neg = select_particles.rectangle_create(
             image_data, ax, fig, image, state,
             patch_rad=patch_rad, number_select=number_select,
             image_y=image_y, image_x=image_x, ax_y=ax_y, ax_x=ax_x,
             z_line_y=z_line_y, z_line_x=z_line_x,
             x_line_y=x_line_y, y_line_x=y_line_x,
         )
-        return coordinates, rect, output_path
+        return coordinates, rect, output_path, user_neg
 
     def process_coordinates(image_data, filtered_images, coordinates, rect,
                             output_path, patch_rad, number_select,
-                            output_shape, L, thetas, phis):
+                            output_shape, L, thetas, phis, user_negs = ()):
         pos_path = select_particles.give_coord(
             coordinates, output_path, number_select=number_select
         ) 
@@ -311,7 +339,8 @@ class select_particles:
             phis=phis,)
 
         negative_groups = []  
-        for selected_z in sorted({coord.z for coord in user_selected_coordinates}):
+        z_slices = {coord.z for coord in user_selected_coordinates} | {int(nz) for _, _, nz in user_negs} #for slices where you found a negative but not a positive 
+        for selected_z in sorted(z_slices): 
             coords_at_z = [
                 coord for coord in user_selected_coordinates
                 if coord.z == selected_z
@@ -324,6 +353,7 @@ class select_particles:
                 rect=rect,
                 seed=None,
                 z=selected_z,
+                user_neg=[n for n in user_negs if int(n[2]) == selected_z],  #user selected coordinates add for the total
             )) 
         not_particles = np.concatenate(negative_groups).view(np.recarray)
         negative_patches = VariantExtraction.ExctPatches(filtered_images=filtered_images, pos_coord=not_particles, patch_rad=patch_rad, polar=True, output_shape=output_shape, thetas=thetas, phis=phis,)
@@ -336,9 +366,9 @@ class select_particles:
         return (xcorr_neg, xcorr_pos, cartesian_patches_neg, cartesian_patches_pos,)
 
     def user_select_coordinates(image_data, filtered_images, patch_rad, number_select, output_shape, z, L, thetas, phis, contrast_limits=None):
-        coordinates, rect, output_path = select_particles.select_coordinates( 
+        coordinates, rect, output_path, user_negs = select_particles.select_coordinates( 
             image_data, patch_rad=patch_rad, 
             number_select=number_select, z=z,
             contrast_limits=contrast_limits,)
         
-        return select_particles.process_coordinates(image_data, filtered_images, coordinates, rect, output_path, patch_rad=patch_rad, number_select=number_select, output_shape=output_shape, L=L, thetas=thetas, phis=phis,)
+        return select_particles.process_coordinates(image_data, filtered_images, coordinates, rect, output_path, patch_rad=patch_rad, number_select=number_select, output_shape=output_shape, L=L, thetas=thetas, phis=phis, user_negs=user_negs)

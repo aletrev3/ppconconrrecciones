@@ -1,6 +1,6 @@
 import numpy as np
 def get_negative(coord, image_data, particle_rad, number_coords, rect, z,
-                 seed=None, max_try=10000):
+                 seed=None, max_try=10000, user_neg = ()):
     s, h, w = image_data.shape
     xmin, xmax, ymin, ymax = rect
     x0 = max(xmin + 2 * particle_rad, particle_rad)
@@ -14,10 +14,10 @@ def get_negative(coord, image_data, particle_rad, number_coords, rect, z,
     negatives_num =3 * number_coords
     dist_min = 2 * particle_rad 
     rng = np.random.default_rng(seed)
-    negatives = []
+    negatives = [(int(round(x)), int(round(y)), int(z)) for x, y, _ in user_neg] #regardless of how many the user selects, the total ammount has to be the same 
 
     for _ in range(max_try): #limited number of neg search spaces
-        if len(negatives) == negatives_num:
+        if len(negatives) >= negatives_num:
             break
         x, y = rng.integers(x0, x1), rng.integers(y0, y1)
         ct_p = np.array([x, y, z], dtype=float)
