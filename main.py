@@ -13,7 +13,7 @@ files:
 """
 from step1_train import step1_train
 from step2_correct import predict_tomogram, step2_correct
-from step3_retrain import step3_retrain
+from step3_retrain import step3_retrain, show_record
 from trained_svm_model import save_model, load_model
 
 parser = argparse.ArgumentParser()
@@ -32,6 +32,7 @@ parser.add_argument("--ni", type=int, default=10, help="NUMBER OF INTENCITY PERC
 parser.add_argument("--proc_prec", type=float, default=10, help="CANDIDATE PERCENTAGE OF MAXIMUM CORRELATION TO PROCCESS THROUGH SVM  --default: 10 --")
 parser.add_argument("--max_candidates", type=int, default=None, help="MAXIMUM NUMBER OF CANDIDATES TO PROCCESS THROUGH SVM  --default: None --")
 parser.add_argument("--max_accepted", type=int, default=50, help="MAXIMUM ACCEPTED DETECTIONS USED AS POSITIVES --0 = do not use-- --default: 50 --")
+parser.add_argument("--only_predict", action="store_true", help="ONLY APPLY THE MODEL TO THE -a TOMOGRAMS AND SHOW THEM (no corrections, no retraining)")
 
 
 output_shape = (16, 48, 96) 
@@ -41,7 +42,7 @@ z = 10 #z slide
 thetas = s2fft.sampling.s2_samples.thetas(L, sampling="mw") 
 phis = s2fft.sampling.s2_samples.phis_equiang(L, sampling="mw") 
 
-def main(filename, batch, params, model_path=None):
+def main(filename, batch, params, model_path=None, only_predict = False):
     """
     STEP 1 (cli 1): first training and first prediction -> the model is saved
     or, if --model is given (command 2): the trained model is loaded
@@ -66,6 +67,11 @@ def main(filename, batch, params, model_path=None):
         if filename is not None and os.path.abspath(path) == os.path.abspath(filename):
             continue
         records.append(predict_tomogram(path, model_data))
+
+    if only_predict: #only apply the model: show each tomogram with its detections and finish
+        for r in records:
+            show_record(r, model_data["params"])
+        return
 
     while True:
         corrected_now = step2_correct(records, model_data)
@@ -106,4 +112,4 @@ if __name__ == "__main__":
         "output_shape": output_shape, "L": L, "z": z, "thetas": thetas, "phis": phis,
         
     }
-    main(args.input, args.batch, params, args.model)
+    main(args.input, args.batch, params, args.model, args.only_predict)

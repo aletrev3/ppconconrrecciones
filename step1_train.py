@@ -22,6 +22,7 @@ from datasetbuild import datasetBuild
 from supportvector import train_svm
 from detection import ParticleDetection
 from select_by_user import select_particles
+import show_selected
 
 
 def step1_train(filename, params):
@@ -96,6 +97,8 @@ def step1_train(filename, params):
     print("DETECTED PARTICLES:", len(detected), flush=True)
     flag_t("SVM PREDICTIONS")
     save_original_pos(detected, "detected_particles.pos", factor_bin)
+    show_selected.show_selected(micrograph=image_data, detected_coordinates=detected, patch_rad=patch_rad, contrast_limits=contrast_limits)
+
 
     """
     SAVE WHAT THE NEXT STEPS NEED, OUTPUT OF FIRST STEP

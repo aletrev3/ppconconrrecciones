@@ -24,7 +24,7 @@ class datasetBuild:
             X_min = X.min(axis=0, keepdims=True)
             X_max = X.max(axis=0, keepdims=True)
 
-        print("MAX AND MIN SHAPE", X_max.shape, X_min.shape)
+        #print("MAX AND MIN SHAPE", X_max.shape, X_min.shape)
 
         v_range = X_max - X_min
         v_range = jnp.where(v_range == 0, 1.0, v_range)
