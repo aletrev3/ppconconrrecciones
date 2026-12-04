@@ -9,13 +9,13 @@ import numpy as np
 from datasetbuild import datasetBuild
 from detection import ParticleDetection
 from supportvector import SVMtraining
-from binning import save_original_pos
+from binning import save_original_pos, read_binned
+import show_selected
 
 def retrain(records, model_data):
     pos_blocks = [np.asarray(model_data["pos"])]
     neg_blocks = [np.asarray(model_data["neg"])]
     for r in records:
-        if r["use_for_training"]:
             pos_blocks += r["pos_feats"]
             neg_blocks += r["neg_feats"]
     pos_total = np.concatenate(pos_blocks)
@@ -36,13 +36,21 @@ def apply_corrections(detected, record, patch_rad):
                     if np.linalg.norm(pts - np.array([d.x, d.y, d.z], dtype=float), axis=1).min() > patch_rad]
     return detected + record["new_coords"]
 
-def repredict(records, model_data): #If an added/corrected particle still show up with the svm predictions, it wont appear in the .pos 
+def show_record(r, p):
+    img = read_binned(r["path"], factor=p["factor_bin"])
+    img = (img - img.mean()) / img.std()
+    slice_z = img[img.shape[0] // 2]
+    lim = (float(slice_z.min()), float(slice_z.max()))
+    show_selected.show_selected(micrograph=img, detected_coordinates=r["detected"], patch_rad=p["patch_rad"], contrast_limits=lim)
+
+def repredict(records, model_data):
     p = model_data["params"]
     for r in records:
         _, det = ParticleDetection.predictions(model_data["model"], r["features"], model_data["X_min"], model_data["X_max"], r["xs"], r["ys"], r["zs"], threshold=p["threshold"], patch_rad=p["patch_rad"])
         r["detected"] = apply_corrections(det, r, p["patch_rad"])
         save_original_pos(r["detected"], r["output"], p["factor_bin"])
-        print(f"{r['name']}: {len(det)} detected by the SVM {len(r['detected'])} after the user corrections", flush=True)
+        print(f"{r['name']}: {len(det)} detected by the SVM -> {len(r['detected'])} after the user corrections", flush=True)
+        show_record(r, p)
 
 
 def step3_retrain(records, model_data):

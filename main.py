@@ -48,19 +48,27 @@ def main(filename, batch, params):
     STEP 1: first training and first prediction (first tomogram)
     """
     model_data, record_train = step1_train(filename, params)
+    print("STEP 1 - 1ST TRAININGAND PREDICTION \n DONE" \
+    "")
 
     """
-    STEP 2.1: prediction on rest of tomograms 
+     STEP 2.1: prediction on rest of tomograms 
     """
+    print("\n\n\n\nSTEP 2: PREDICTIONS ON OTHER TOMOGRAMS\n\n\n\n")
     records = [record_train]
     for path in batch:
         if os.path.abspath(path) == os.path.abspath(filename):
             continue 
         records.append(predict_tomogram(path, model_data))
 
+    print("STEP 2: PREDICTIONS ON OTHER TOMOGRAMS \n DONE")
+
+    
+
     """
     STEP 2.2 correction and STEP 3 retraining and new predictions
     """
+    print("\n\n\n\nSTEP 3: RETRAINING\n\n\n\n")
     while True:
         corrected_now = step2_correct(records, model_data)
         if len(corrected_now) == 0:

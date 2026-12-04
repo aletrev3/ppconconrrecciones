@@ -21,7 +21,7 @@ def user_corrections (micrograph, detected_coordinates, patch_rad, z, contrast_l
 
     image_empty = ax_clean.imshow(micrograph[state["z"]], cmap="gray", vmin=vmin, vmax=vmax)
     image_with = ax_det.imshow(micrograph[state["z"]], cmap="gray", vmin=vmin, vmax=vmax)
-    ax_det.set_title("clic izq = NO particula | clic DERECHO = anadir particula")
+    ax_det.set_title("LEFT CLICK = NOT A PARTICLE | RIGHT CLICK = ADD NEW PARTICLE")
 
     def update_slice (value): 
         state["z"] = int(value)

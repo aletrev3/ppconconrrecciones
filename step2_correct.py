@@ -14,7 +14,6 @@ from variantextraction_diffreq_3d import VariantExtraction
 from datasetbuild import datasetBuild
 from detection import ParticleDetection
 from user_corrections import user_corrections
-import show_selected
 
 
 def load_tomogram(path, params):
@@ -54,18 +53,14 @@ def predict_tomogram(path, model_data):
         "neg_feats": [],
         "pos_feats": [],
         "corrected": False,
-        "use_for_training": False,
     }
     save_original_pos(det, record["output"], p["factor_bin"])
+
     return record #img and filt are freed here
 
-def correct_tomogram(record, model_data):
+def correct_tomogram(record, model_data, img, filt, lim):
     p = model_data["params"]
     print("\n CORRECTING", record["name"], flush=True)
-    img, filt, mesh, lim = load_tomogram(record["path"], p)
-    del mesh
-
-    show_selected.show_selected(micrograph=img, detected_coordinates=record["detected"], patch_rad=p["patch_rad"], contrast_limits=lim)
     neg_c, pos_n, acc = user_corrections(micrograph=img, detected_coordinates=record["detected"], patch_rad=p["patch_rad"], z=p["z"], contrast_limits=lim)
 
     used = {(c.x, c.y, c.z) for c in record["acc_coords"] + record["new_coords"]}
@@ -87,18 +82,21 @@ def correct_tomogram(record, model_data):
     record["corrected"] = True
 
 def step2_correct(records, model_data):
-    print("\n #   TOMOGRAM            DETECTED   CORRECTED   TRAINING", flush=True)
+    print("\n #   TOMOGRAM                  DETECTED   CORRECTED", flush=True)
     for i, r in enumerate(records):
-        print(f"{i:2d}   {r['name']:24s}  {len(r['detected']):8d}   {'yes' if r['corrected'] else '-':9s}   {'yes' if r['use_for_training'] else '-'}", flush=True)
+        print(f"{i:2d}   {r['name']:24s}  {len(r['detected']):8d}   {'yes' if r['corrected'] else '-'}", flush=True)
 
+    p = model_data["params"]
     corrected_now = []
     for i, r in enumerate(records):
-        answer = input(f"\nCorrect {r['name']} ({len(r['detected'])} detected)? (y/n): ")
-        if answer.strip().lower() not in ("y", "yes"):
-            continue 
-        correct_tomogram(r, model_data)
-        answer = input(f"Use the corrections of {r['name']} for training? (y/n): ")
-        r["use_for_training"] = answer.strip().lower() in ("y", "yes")
+        print(f"\n NEXT TO CORRECT {r['name']} ({len(r['detected'])} detected)", flush=True)
+        img, filt, mesh, lim = load_tomogram(r["path"], p)
+        del mesh
+
+       
+        correct_tomogram(r, model_data, img, filt, lim) 
         corrected_now.append(i)
+
+        del img, filt 
 
     return corrected_now
