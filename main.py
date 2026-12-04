@@ -4,7 +4,6 @@ IMPORTS
 libraries:
 """
 import os
-from gpu import flag_t
 import s2fft
 import argparse
 
@@ -15,12 +14,11 @@ files:
 from step1_train import step1_train
 from step2_correct import predict_tomogram, step2_correct
 from step3_retrain import step3_retrain
-
-
+from trained_svm_model import save_model, load_model
 
 parser = argparse.ArgumentParser()
-parser.add_argument("-i", "--input", required=True, help="Input MRC file")
-
+parser.add_argument("-i", "--input", default=None, help="TRAINING TOMOGRAM 1")
+parser.add_argument("--model", default=None, help="TRAINED MODEL FILE (.pkl)")
 parser.add_argument("-a", "--batch", nargs="*", default=[], help="TOMOGRAM BATCH")
 
 parser.add_argument("--bin", type=int, default=3, help="BIINNING FACTOR --1 = no binning-- --default: 3 --")
@@ -43,44 +41,47 @@ z = 10 #z slide
 thetas = s2fft.sampling.s2_samples.thetas(L, sampling="mw") 
 phis = s2fft.sampling.s2_samples.phis_equiang(L, sampling="mw") 
 
-def main(filename, batch, params):
+def main(filename, batch, params, model_path=None):
     """
-    STEP 1: first training and first prediction (first tomogram)
+    STEP 1 (cli 1): first training and first prediction -> the model is saved
+    or, if --model is given (command 2): the trained model is loaded
     """
-    model_data, record_train = step1_train(filename, params)
-    print("STEP 1 - 1ST TRAININGAND PREDICTION \n DONE" \
-    "")
+    records = []
+    if filename is not None:
+        model_data, record_train = step1_train(filename, params)
+        save_model(model_data, "svm_model.pkl")
+        records.append(record_train)
+    else:
+        model_data = load_model(model_path)
+        for k in ("threshold", "max_accepted", "proc_prec", "max_candidates"): 
+            model_data["params"][k] = params[k]
+
+    if len(batch) == 0:
+        return #only training (command 1)
 
     """
-     STEP 2.1: prediction on rest of tomograms 
+    STEP 2 + 3 (cli 2): predictions on the new tomograms -> corrections -> retraining, as many rounds as wanted
     """
-    print("\n\n\n\nSTEP 2: PREDICTIONS ON OTHER TOMOGRAMS\n\n\n\n")
-    records = [record_train]
     for path in batch:
-        if os.path.abspath(path) == os.path.abspath(filename):
-            continue 
+        if filename is not None and os.path.abspath(path) == os.path.abspath(filename):
+            continue
         records.append(predict_tomogram(path, model_data))
 
-    print("STEP 2: PREDICTIONS ON OTHER TOMOGRAMS \n DONE")
-
-    
-
-    """
-    STEP 2.2 correction and STEP 3 retraining and new predictions
-    """
-    print("\n\n\n\nSTEP 3: RETRAINING\n\n\n\n")
     while True:
         corrected_now = step2_correct(records, model_data)
         if len(corrected_now) == 0:
-            break #nothing corrected -> finished
+            break
         step3_retrain(records, model_data)
         answer = input("\nAnother round of corrections? (y/n): ")
         if answer.strip().lower() not in ("y", "yes", "s", "si"):
             break
 
+    save_model(model_data, "svm_model_updated.pkl") 
 
 if __name__ == "__main__":
     args = parser.parse_args()
+    if args.input is None and args.model is None:
+        parser.error("give a training tomogram (-i) or a trained model (--model)")
     factor_bin = args.bin
     original_rad = args.radius
     patch_rad = max(1, round(original_rad / factor_bin)) 
@@ -95,6 +96,7 @@ if __name__ == "__main__":
     max_accepted = args.max_accepted
     n = 2*patch_rad + 1 
     center = ((n-1)/2, (n-1)/2, (n-1)/2) 
+    
 
     params = {
         "factor_bin": factor_bin, "patch_rad": patch_rad, "center": center,
@@ -102,5 +104,6 @@ if __name__ == "__main__":
         "Nh": Nh, "DR": DR, "delR": delR, "Ni": Ni,
         "proc_prec": proc_prec, "max_candidates": max_candidates, "max_accepted": max_accepted,
         "output_shape": output_shape, "L": L, "z": z, "thetas": thetas, "phis": phis,
+        
     }
-    main(args.input, args.batch, params)
+    main(args.input, args.batch, params, args.model)

@@ -97,10 +97,6 @@ def step1_train(filename, params):
     flag_t("SVM PREDICTIONS")
     save_original_pos(detected, "detected_particles.pos", factor_bin)
 
-
-
-
-
     """
     SAVE WHAT THE NEXT STEPS NEED, OUTPUT OF FIRST STEP
     """
