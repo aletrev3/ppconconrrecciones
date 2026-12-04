@@ -24,8 +24,8 @@ class ParticleDetection:
 
     def XCorrTM (template, micrograph): 
         convolveRes = to_cpu(signal.correlate(to_gpu(micrograph), to_gpu(template), mode="same", method="fft")) 
-        print("CONVOLUTION CORRELATION", convolveRes.shape, np.unravel_index(convolveRes.argmax(), convolveRes.shape))
-        print("ORIG SHAPE", micrograph.shape)
+        #print("CONVOLUTION CORRELATION", convolveRes.shape, np.unravel_index(convolveRes.argmax(), convolveRes.shape))
+        #print("ORIG SHAPE", micrograph.shape)
 
         return convolveRes
 
